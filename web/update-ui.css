@@ -1,0 +1,43 @@
+#jg-update-button {
+  height: 21px;
+  min-width: 48px;
+  padding: 0 8px;
+  margin-right: 5px;
+  border: 1px solid #53647e;
+  border-radius: 6px;
+  background: #253149;
+  color: #d8e7ff;
+  font-size: 10px;
+  cursor: pointer;
+}
+#jg-update-button:hover, #jg-update-button.available {
+  background: #344e79;
+  border-color: #87a8dc;
+}
+#jg-update-button[disabled] { opacity: .55; cursor: default; }
+#jg-update-popover {
+  position: fixed;
+  top: 29px;
+  right: 8px;
+  z-index: 2147483000;
+  width: min(290px, calc(100vw - 16px));
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #53647e;
+  border-radius: 10px;
+  background: #20252d;
+  color: #edf2fb;
+  box-shadow: 0 12px 30px #0009;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#jg-update-popover[hidden] { display: none !important; }
+#jg-update-popover p { margin: 0 0 9px; white-space: pre-wrap; }
+#jg-update-popover button {
+  background: #34507e;
+  border: 1px solid #7195cc;
+  border-radius: 6px;
+  color: white;
+  padding: 5px 10px;
+  cursor: pointer;
+}

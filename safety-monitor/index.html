@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Flyff 本地识别测试台</title><link rel="stylesheet" href="style.css"></head>
+<body><main><header><span class="badge">离线测试 · 不会操作游戏</span><h1>本地识别测试台</h1><p>先用白图跑通识别流程，拿到验证码截图后再更换模板。</p></header>
+<div class="notice">当前没有接入游戏实时截图、暂停或关闭操作。纯白模板只能测试匹配，不能判断是否出现验证码。</div>
+<section><h2>1 · 识别模板</h2><label class="file">更换模板图片 <input id="template-file" type="file" accept="image/png,image/jpeg,image/webp"></label><button id="reset-template">恢复白图样本</button><p id="template-status" role="status"></p><canvas id="template-preview"></canvas></section>
+<section><h2>2 · 待检测画面</h2><label class="file">导入游戏截图 <input id="frame-file" type="file" accept="image/png,image/jpeg,image/webp"></label><button id="positive-demo">生成白块命中画面</button><button id="negative-demo">生成未命中画面</button><p>图片仅在当前页面内处理，不联网、不保存登录信息。更换真实模板时，请优先裁出弹窗标题或固定按钮，避开变化的验证码字符。</p>
+<div class="options"><label>相似度阈值 <input id="threshold" type="number" min="0.5" max="1" step="0.01" value="0.96"></label><label><input id="multiscale" type="checkbox">同时检查 85%、100%、115% 尺寸</label></div>
+<button id="detect" class="primary" disabled>检测这张截图</button><p id="result" role="status">请先导入截图，或选择一个测试画面。</p><canvas id="frame-preview"></canvas></section>
+<section><h2>3 · 检测事件接口</h2><p>用最近一次检测结果模拟连续检测 30 秒，验证“确认出现 / 持续存在”事件。模拟时间，不会真的等待或关闭任何窗口。</p><button id="simulate" disabled>模拟持续 30 秒（不关闭）</button><button id="clear-events">清空事件</button><pre id="events" aria-live="polite">尚无事件</pre></section>
+<footer>这是识别模块原型，尚未验证真实验证码。关闭页面即结束测试。</footer></main>
+<script src="recognizer.js"></script><script src="placeholder.js"></script><script src="app.js"></script></body></html>

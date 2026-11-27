@@ -1,0 +1,11 @@
+const port=Number(process.argv[2]);
+const tabs=await(await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+const tab=tabs.find(t=>t.type==='page');const ws=new WebSocket(tab.webSocketDebuggerUrl);
+await new Promise(r=>ws.addEventListener('open',r,{once:true}));
+let failed=null;
+ws.addEventListener('message',e=>{let m;try{m=JSON.parse(String(e.data))}catch{return}if(m.method==='Network.loadingFailed')failed={errorText:m.params?.errorText,blockedReason:m.params?.blockedReason??null}});
+const send=(id,method,params={})=>new Promise(r=>{const listener=e=>{const m=JSON.parse(String(e.data));if(m.id===id){ws.removeEventListener('message',listener);r(m)}};ws.addEventListener('message',listener);ws.send(JSON.stringify({id,method,params}))});
+await send(1,'Network.enable');
+const result=await send(2,'Runtime.evaluate',{expression:'fetch("https://api-receiver.detailroi.com/__privacy_block_test__",{method:"HEAD",mode:"no-cors"}).then(()=>"resolved",()=>"failed")',awaitPromise:true,returnByValue:true});
+await new Promise(r=>setTimeout(r,300));
+console.log(JSON.stringify({fetchResult:result.result?.result?.value,networkFailure:failed}));ws.close();

@@ -1,0 +1,64 @@
+:root {
+  color-scheme: dark;
+  --aurora-pink: #34466d;
+  --aurora-violet: #4964a0;
+  --aurora-blue: #6e91d5;
+  --aurora-cyan: #527a9f;
+  --aurora-peach: #404854;
+  --glass: rgba(25, 28, 33, .96);
+  --glass-strong: rgba(34, 38, 44, .98);
+  --glass-line: rgba(125, 136, 151, .24);
+  --ink: #f1f3f5;
+  --ink-soft: #c0c5cc;
+  --ink-faint: #959da8;
+  --support: #25c79b;
+  --support-glow: rgba(37,199,155,.25);
+  --combat: #fb7891;
+  --combat-glow: rgba(251,120,145,.28);
+  --brand: #8ca8e4;
+  --shadow-soft: 0 18px 42px -18px rgba(0, 0, 0, .68);
+  --shadow-card: 0 24px 52px -20px rgba(0, 0, 0, .78);
+}
+
+body {
+  background:linear-gradient(145deg,#121417,#191c21 58%,#111315);
+}
+body::before {
+  background:radial-gradient(850px 600px at 50% 45%,rgba(62,70,82,.09),transparent 70%);
+}
+
+.titlebar, .topbar, .console-header {background:rgba(24,26,29,.96);border-color:var(--glass-line)}
+.manager-shell::after {content:"J";color:#52618a;opacity:.13;font-family:Georgia,serif;font-weight:700}
+.mode-card, .tool-card, .recent-band, .role-sec, .role-item {
+  background:linear-gradient(155deg,rgba(34,38,44,.98),rgba(25,28,33,.98));
+  border-color:var(--glass-line);
+}
+.mode-card::after {background:linear-gradient(155deg,rgba(160,175,200,.05),transparent 45%);mix-blend-mode:normal}
+.mode-card:hover,.tool-card:hover {box-shadow:0 25px 56px -24px rgba(0,0,0,.85)}
+.mode-icon,.tool-icon,.brand-letter-mark {box-shadow:0 9px 22px -7px rgba(0,0,0,.45)}
+.brand-letter-mark {
+  background: url("../assets/jgodfly-icon.png") center / contain no-repeat !important;
+  color: transparent !important;
+  font-size: 0 !important;
+}
+.unbind-card-btn {
+  background:#22262c;color:#d1d9e7;border-color:#414955;box-shadow:none;
+}
+.unbind-card-btn:hover {background:#2b3546;border-color:#6c84b4}
+.restore-games-btn,.add-role-btn,.tool-button,.icon-button,.win-btn,.ask-cancel,.recharge-cancel,.card-x,.card-quit {
+  background:#242a35 !important;color:#dde5f3 !important;border-color:#48546a !important;
+}
+.restore-games-btn:hover,.add-role-btn:hover,.tool-button:hover,.icon-button:hover,.win-btn:hover {background:#34415c !important}
+.win-close:hover,.card-x:hover {background:#ab3e58 !important;color:white !important}
+.card-remain,.recharge-plus-btn,.card-verify-btn {background:#2a3550;color:#cbdafd;border-color:#526999}
+.ask-panel,.role-panel,.recharge-panel,.card-panel,.toast {
+  background:linear-gradient(155deg,#262a30,#1b1e23);border-color:#48505d;color:var(--ink);
+}
+.ask-mask,.role-mask,.recharge-mask,.card-mask {background:rgba(5,6,8,.76)}
+.ask-input,.recharge-input,.card-input,.role-select,.realm-select,select,input:not([type="checkbox"]):not([type="radio"]),textarea {
+  background:#191c21;color:#f1f3f5;border-color:#4a515d;
+}
+.role-empty {background:#1c2025;border-color:#4a515d;color:#bdc4ce}
+.role-row select:focus,.realm-select:focus,.ask-input:focus,.recharge-input:focus {outline:2px solid #7698d9;outline-offset:1px}
+.manager-footer {color:#a7acb4}
+.boot-fallback {color:#f1f3f5}

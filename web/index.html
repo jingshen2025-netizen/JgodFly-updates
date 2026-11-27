@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JgodFly</title>
+    <link rel="icon" href="./src/assets/app.ico" />
+    <link rel="stylesheet" href="./src/ui/styles.css?v=20261126-tight3" />
+    <link rel="stylesheet" href="./src/ui/dark-theme.css?v=20261126-new-icon" />
+    <link rel="stylesheet" href="./update-ui.css?v=20261127-updater1" />
+    <link rel="stylesheet" href="./session-dashboard.css?v=20261127-dashboard1" />
+  </head>
+  <body data-page="manager">
+    <!-- Python API 尚未注入时先显示占位内容；manager-page.js 启动后会替换 #app。 -->
+    <main id="app"><div class="boot-fallback"><strong>正在加载首页</strong><span>正在加载战斗、辅助与锻造模块</span></div></main>
+    <!-- type=module 允许页面脚本使用 import/export 拆分代码。 -->
+    <script type="module" src="./src/ui/manager-page.js?v=20261127-dashboard2"></script>
+    <script src="./session-dashboard.js?v=20261127-dashboard1" defer></script>
+    <script src="./update-ui.js?v=20261127-updater1" defer></script>
+  </body>
+</html>

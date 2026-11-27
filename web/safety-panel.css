@@ -1,0 +1,18 @@
+.safety-panel .safety-viewport {position:relative;width:100%;height:115px;margin:10px 0;border:1px solid #c7c7e8;border-radius:10px;background:linear-gradient(135deg,#e4e9f8,#d3e3f5);box-sizing:border-box;overflow:hidden}
+.safety-panel .safety-viewport::after {content:"";position:absolute;left:25%;top:25%;width:50%;height:50%;border:2px solid #f06b74;box-sizing:border-box;border-radius:4px;background:rgba(255,255,255,.22)}
+.safety-panel .safety-actions {display:flex;gap:7px;margin-top:9px}
+.safety-panel .safety-actions button {flex:1;min-height:34px;padding:5px;border:1px solid rgba(124,108,255,.3);border-radius:9px;background:#f7f4ff;color:#6652b3;font-size:11px;font-weight:700;cursor:pointer}
+.safety-panel .safety-actions button:disabled {opacity:.5;cursor:default}
+.safety-panel .safety-status {min-height:30px;margin:9px 0 0;color:#77718f;font-size:11px;line-height:1.4}
+.safety-panel .safety-select {width:100%;margin-top:7px;padding:6px;border:1px solid rgba(124,108,255,.25);border-radius:9px;background:white;color:#3a3655}
+.safety-panel {color:#343156}
+.safety-panel .fp-stitle {display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.safety-panel .fp-stitle h3 {margin:0;font-size:13px;font-weight:800}
+.safety-panel .row {min-height:45px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid rgba(124,108,255,.12);padding:5px 0}
+.safety-panel .row b {display:block;font-size:12px}
+.safety-panel .row small {display:block;margin-top:3px;font-size:10px;color:#918caa}
+.safety-panel .hint {margin:3px 0 9px;font-size:10.5px;line-height:1.5;color:#918caa}
+.safety-panel .sw {appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:20px;background:#e7e3ff;border:1px solid #d5cffd;position:relative;cursor:pointer;flex:none}
+.safety-panel .sw::after {content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 2px 5px #ada5c8;transition:transform .2s}
+.safety-panel .sw:checked {background:#1fb98a;border-color:#1fb98a}
+.safety-panel .sw:checked::after {transform:translateX(18px)}

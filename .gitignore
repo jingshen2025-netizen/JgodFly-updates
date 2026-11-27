@@ -1,0 +1,27 @@
+# Local sessions, account settings, logs, and user-captured templates.
+/profiles/
+/logs/
+/配置/
+/怪物库/
+/safety-monitor/monitor-events.jsonl
+/safety-monitor/auto-close-settings.json
+/safety-monitor/templates/current-template.png
+/web/safety-bridge-config.js
+/updater/status.json
+
+# Build outputs and historical inspection data.
+/audit-tools/reports/
+/audit-tools/build-cache/
+/updater/build/
+**/__pycache__/
+*.pyc
+
+# Never stage local executable builds, archives, or rollback blobs by accident.
+*.exe
+*.dll
+*.zip
+*.bin
+/README_LOCAL.md
+/updater/installed-manifest.json
+/audit-tools/auto-close-build.json
+/safety-monitor/templates/

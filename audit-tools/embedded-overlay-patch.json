@@ -1,0 +1,9 @@
+{
+  "coreBeforeSha256": "6e6d9ba03377527351f6a9de256f1cc8541333fbf9ee2abf883c22f4d00d0e4e",
+  "corePendingSha256": "e7eaf537c4cdacdedda66549983d3809d05549e0db1a7fa491a2dc4c6fa94192",
+  "encryptedBlobOffset": 2721856,
+  "encryptedBlobLength": 131630,
+  "payloadSha256": "ab4f2ddef8c7427568a0a55a20733bc29fcc59928290be5ff8003b615e947ef5",
+  "payloadBytes": 90222,
+  "rollbackBlob": "audit-tools\\embedded-overlay-original.bin"
+}

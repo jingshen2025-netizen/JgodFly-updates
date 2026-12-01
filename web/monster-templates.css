@@ -1,0 +1,7 @@
+.monster-template-button,.monster-template-editor button {flex:none;padding:4px 6px;border:1px solid #53647e;border-radius:7px;background:#252c39;color:#b8d2ff;font-size:10px;cursor:pointer}
+.monster-template-editor {padding:10px;margin:6px 0;border:1px solid #53647e;border-radius:8px;color:#d8e3f5;font-size:11px;background:#191c21}
+.monster-template-editor strong {display:block;margin-bottom:8px}
+.monster-template-editor input,.monster-template-editor select {box-sizing:border-box;width:100%;margin-bottom:7px;padding:6px;border:1px solid #53647e;border-radius:6px;background:#252c39;color:#edf0f4;font-size:11px}
+.monster-template-editor p,#monster-template-notice {font-size:11px;line-height:1.5;color:#b8c5d8;overflow-wrap:anywhere}
+.monster-template-editor button {margin-right:8px}
+.monster-template-editor button:disabled {opacity:.5;cursor:wait}

@@ -1,6 +1,12 @@
 (() => {
   'use strict';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  function limit(promise, ms) {
+    let timer;
+    return Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('dashboard request timed out')), ms);
+    })]).finally(() => clearTimeout(timer));
+  }
   let firstRegistration = true;
   let bridgeConfig;
   let commandBusy = false;
@@ -23,6 +29,24 @@
     throw new Error('dashboard bridge unavailable');
   }
 
+  async function request(path, body) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const local = await limit(bridge(), 2500);
+      const response = await limit(fetch(`http://127.0.0.1:${local.port}${path}`, {
+        method: body === undefined ? 'GET' : 'POST', cache: 'no-store',
+        headers: {'Content-Type': 'application/json', 'X-Flyff-Safety-Token': local.token},
+        body: body === undefined ? undefined : JSON.stringify(body)
+      }), 3000);
+      if (response.status === 403 && attempt === 0) {
+        bridgeConfig = null;
+        window.__flyffSafetyBridge = null;
+        continue;
+      }
+      if (!response.ok) throw new Error('dashboard request failed');
+      return limit(response.json(), 2000);
+    }
+  }
+
   async function register() {
     const session = String(window.__FF_SESSION__ || '');
     const role = String(window.__FF_ROLE__ || document.querySelector('#ff-role')?.textContent || '');
@@ -33,17 +57,11 @@
     if (!session || !role || !['support', 'combat', 'craft'].includes(mode)) return;
     const status = (document.querySelector('#ff-native-status')?.textContent || '').trim().slice(0, 160);
     let runState;
-    try { runState = await window.pywebview?.api?.get_run_state?.(session); }
+    try { runState = await limit(window.pywebview?.api?.get_run_state?.(session), 2000); }
     catch { runState = null; }
-    const local = await bridge();
-    const response = await fetch(`http://127.0.0.1:${local.port}/dashboard/register`, {
-      method: 'POST', cache: 'no-store',
-      headers: {'Content-Type': 'application/json', 'X-Flyff-Safety-Token': local.token},
-      body: JSON.stringify({session, role, mode, realm, status,
-        running: Boolean(runState?.running), elapsed: Number(runState?.elapsed) || 0})
-    });
-    if (!response.ok) throw new Error('dashboard registration failed');
-    const result = await response.json();
+    const result = await request('/dashboard/register', {session, role, mode, realm, status,
+      running: typeof runState?.running === 'boolean' ? runState.running : undefined,
+      elapsed: typeof runState?.running === 'boolean' ? Number(runState.elapsed) || 0 : undefined});
     if (firstRegistration) {
       firstRegistration = false;
       // Keep the console process alive for its existing capture and safety logic.
@@ -60,16 +78,11 @@
     commandBusy = true;
     try {
       const session = String(window.__FF_SESSION__);
-      const local = await bridge();
-      const headers = {'Content-Type': 'application/json', 'X-Flyff-Safety-Token': local.token};
-      const response = await fetch(`http://127.0.0.1:${local.port}/dashboard/commands?session=${encodeURIComponent(session)}`,
-        {headers, cache:'no-store'});
-      if (!response.ok) return;
-      const result = await response.json();
+      const result = await request(`/dashboard/commands?session=${encodeURIComponent(session)}`);
       for (const command of result.commands || []) {
         let success = false, message = '', running = false;
         try {
-          let current = await window.pywebview.api.get_run_state(session);
+          let current = await limit(window.pywebview.api.get_run_state(session), 2500);
           running = Boolean(current?.running);
           if (running !== command.running) {
             const button = document.querySelector('#ff-runtoggle');
@@ -77,7 +90,7 @@
             button.click();
             for (let attempt = 0; attempt < 15; attempt++) {
               await wait(300);
-              current = await window.pywebview.api.get_run_state(session);
+              current = await limit(window.pywebview.api.get_run_state(session), 2500);
               running = Boolean(current?.running);
               if (running === command.running) break;
             }
@@ -85,9 +98,7 @@
           success = running === command.running;
           message = success ? (running ? '正在运行' : '已停止运行') : '操作未生效，请打开设置检查';
         } catch (error) { message = String(error.message || error).slice(0,160); }
-        await fetch(`http://127.0.0.1:${local.port}/dashboard/ack`, {
-          method:'POST', headers, body:JSON.stringify({id:command.id,session,success,message,running})
-        });
+        await request('/dashboard/ack', {id:command.id,session,success,message,running});
       }
     } catch (error) { console.warn('[dashboard] command poll failed', error); }
     finally { commandBusy = false; }

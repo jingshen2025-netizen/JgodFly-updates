@@ -25,3 +25,5 @@
 /updater/installed-manifest.json
 /audit-tools/auto-close-build.json
 /safety-monitor/templates/
+/safety-monitor/verification-screenshots/
+/safety-monitor/active-realm-overrides.json

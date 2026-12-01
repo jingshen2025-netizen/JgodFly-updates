@@ -1,13 +1,16 @@
 """Loopback-only control for the local console panel; no image leaves this PC."""
 import json
+import ctypes
 import os
 import psutil
 import secrets
 import shutil
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from ctypes import wintypes
 from urllib.parse import parse_qs, urlparse
 from urllib.error import URLError
 
@@ -15,6 +18,7 @@ from inspect_windows import windows, capture_viewport
 from white_box import roi_bounds
 from auto_close import AutoCloseStore
 from monster_library import MonsterLibraryStore
+from monster_templates import MonsterTemplateStore
 from update_engine import UpdateManager
 
 VISUAL_PORT = 38743
@@ -35,6 +39,7 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
     dashboard_results = {}
     timer_store = auto_close_store or AutoCloseStore(root)
     monster_store = MonsterLibraryStore(root.parent)
+    monster_templates = MonsterTemplateStore(root.parent)
     updates = UpdateManager(root.parent, root_pid)
 
     def available_games():
@@ -53,6 +58,54 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
             if role in consoles and role not in games:
                 games[role] = window
         return games
+
+    def console_for_session(session):
+        with lock:
+            entry = dashboard_sessions.get(session)
+        if not entry:
+            raise ValueError('dashboard session not found')
+        process = psutil.Process(root_pid)
+        allowed = {root_pid} | {child.pid for child in process.children(recursive=True)}
+        matches = [window for window in windows()
+                   if window['pid'] in allowed and '控制台' in window['title'] and
+                   window['title'].split('·', 1)[0].strip() == entry['role']]
+        if len(matches) != 1:
+            raise ValueError('role console window is not unique')
+        return entry, matches[0]
+
+    def stop_session(session):
+        entry, console = console_for_session(session)
+        command = [r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe',
+                   '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                   str(root / 'pause-role.ps1'), '-Role', entry['role'],
+                   '-ConsoleHwnd', str(console['hwnd'])]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+        stopped = result.returncode == 0 and any(
+            marker in result.stdout for marker in ('STOP_CONFIRMED', 'ALREADY_STOPPED'))
+        if stopped:
+            with lock:
+                if session in dashboard_sessions:
+                    dashboard_sessions[session]['running'] = False
+                    dashboard_sessions[session]['status'] = '已停止运行'
+        return stopped
+
+    def focus_console(session):
+        _, console = console_for_session(session)
+        hwnd = wintypes.HWND(console['hwnd'])
+        win32 = ctypes.windll.user32
+        win32.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
+        win32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND,
+                                      ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_int, wintypes.UINT]
+        win32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        win32.GetForegroundWindow.restype = wintypes.HWND
+        win32.ShowWindowAsync(hwnd, 9)
+        flags = 0x0001 | 0x0002 | 0x0040
+        win32.SetWindowPos(hwnd, wintypes.HWND(-1), 0, 0, 0, 0, flags)
+        win32.SetWindowPos(hwnd, wintypes.HWND(-2), 0, 0, 0, 0, flags)
+        win32.SetForegroundWindow(hwnd)
+        return bool(win32.GetForegroundWindow() == console['hwnd'])
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -156,6 +209,12 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
                 self._send(200, {'ok': True, 'done': result is not None,
                                  'result': result})
                 return
+            if parsed.path == '/monster-templates':
+                try:
+                    self._send(200, {'ok': True, 'entries': monster_templates.get()})
+                except (ValueError, OSError) as exc:
+                    self._send(500, {'ok': False, 'error': str(exc)[:120]})
+                return
             if parsed.path == '/monster-library':
                 try:
                     self._send(200, {'ok': True, **monster_store.get()})
@@ -173,7 +232,7 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
                              'sampleTime': sample.stat().st_mtime if sample.exists() else None})
 
         def do_POST(self):
-            if not self._authorized() or self.path not in ('/toggle', '/capture', '/apply', '/visual-line', '/auto-close', '/monster-library', '/update/start', '/dashboard/register', '/dashboard/remove', '/dashboard/command', '/dashboard/ack', '/dashboard/launch-intent'):
+            if not self._authorized() or self.path not in ('/toggle', '/capture', '/apply', '/visual-line', '/auto-close', '/monster-library', '/monster-templates', '/update/start', '/dashboard/register', '/dashboard/remove', '/dashboard/command', '/dashboard/ack', '/dashboard/launch-intent', '/dashboard/stop', '/dashboard/focus-console'):
                 self._send(403, {'ok': False})
                 return
             try:
@@ -185,6 +244,18 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
                     if available_games():
                         raise ValueError('请先关闭游戏和角色控制台，再安装更新')
                     self._send(200, {'ok': True, **updates.start()})
+                elif self.path == '/dashboard/stop':
+                    session = body.get('session')
+                    if not isinstance(session, str) or not 1 <= len(session) <= 128:
+                        raise ValueError('invalid dashboard session')
+                    stopped = stop_session(session)
+                    self._send(200, {'ok': True, 'stopped': stopped})
+                elif self.path == '/dashboard/focus-console':
+                    session = body.get('session')
+                    if not isinstance(session, str) or not 1 <= len(session) <= 128:
+                        raise ValueError('invalid dashboard session')
+                    focused = focus_console(session)
+                    self._send(200, {'ok': True, 'focused': focused})
                 elif self.path == '/dashboard/launch-intent':
                     role = body.get('role')
                     mode = body.get('mode')
@@ -297,6 +368,14 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
                     role = body.get('role')
                     config = timer_store.set(role, body.get('enabled'), body.get('hours'))
                     self._send(200, {'ok': True, **config})
+                elif self.path == '/monster-templates':
+                    if body.get('action') == 'sync':
+                        self._send(200, {'ok': True, **monster_templates.sync(body.get('capture') is True)})
+                    elif body.get('action') == 'apply':
+                        result = monster_templates.apply(body.get('name'), body.get('mode'), body.get('text', ''))
+                        self._send(200, {'ok': True, 'entries': result})
+                    else:
+                        raise ValueError('未知的模板操作')
                 elif self.path == '/monster-library':
                     result = monster_store.set(body.get('name'), body.get('group'), body.get('alias'))
                     self._send(200, {'ok': True, 'entry': result})
@@ -350,7 +429,7 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
                             shutil.copyfileobj(source, output)
                         os.replace(temporary, target)
                     self._send(200, {'ok': True, 'applied': True})
-            except (ValueError, OSError, psutil.Error, URLError) as exc:
+            except (ValueError, OSError, psutil.Error, URLError, subprocess.TimeoutExpired) as exc:
                 self._send(400, {'ok': False, 'error': str(exc)[:120]})
 
     try:
@@ -364,6 +443,12 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
             matches = [entry for entry in dashboard_sessions.values()
                        if entry['role'] == role and time.time() - entry['updatedAt'] < 12]
         return matches[0]['running'] if len(matches) == 1 else None
+
+    def dashboard_realm(role):
+        with lock:
+            matches = [entry for entry in dashboard_sessions.values()
+                       if entry['role'] == role and time.time() - entry['updatedAt'] < 12]
+        return matches[0]['realm'] if len(matches) == 1 else None
 
     def dashboard_stop(role):
         with lock:
@@ -385,6 +470,7 @@ def start_bridge(root: Path, root_pid: int, template, auto_close_store=None):
         return False
 
     server.dashboard_state = dashboard_state
+    server.dashboard_realm = dashboard_realm
     server.dashboard_stop = dashboard_stop
     server.auto_close_store = timer_store
     script.write_text('window.__flyffSafetyBridge = ' + json.dumps(

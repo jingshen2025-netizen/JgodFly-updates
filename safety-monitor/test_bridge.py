@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import threading
 import time
 import unittest
@@ -47,12 +48,24 @@ class BridgeTests(unittest.TestCase):
                         with urlopen(req,timeout=3) as response:
                             return json.load(response)
                     self.assertEqual(call('/state')['roles'],['test'])
+                    self.assertEqual(call('/monster-templates')['entries'], {})
+                    self.assertEqual(call('/monster-templates', {'action': 'sync'})['changed'], [])
+                    from test_monster_templates import sample, png
+                    original = png(sample())
+                    (base/'怪物库'/'boss.png').write_bytes(original)
+                    applied = call('/monster-templates', {'action': 'apply', 'name': 'boss',
+                                                         'mode': 'prefix2', 'text': '皇家小丑术士'})
+                    self.assertEqual(applied['entries']['boss']['mode'], 'prefix2')
+                    self.assertNotEqual((base/'怪物库'/'boss.png').read_bytes(), original)
+                    call('/monster-templates', {'action': 'apply', 'name': 'boss', 'mode': 'original'})
+                    self.assertEqual((base/'怪物库'/'boss.png').read_bytes(), original)
                     self.assertEqual(call('/dashboard/sessions')['sessions'], [])
                     entry = call('/dashboard/register', {
                         'session':'cn-test-1', 'role':'test',
                         'mode':'support', 'realm':'cn', 'status':'待命'
                     })['entry']
                     self.assertEqual((entry['realm'], entry['mode']), ('cn', 'support'))
+                    self.assertEqual(server.dashboard_realm('test'), 'cn')
                     self.assertEqual(call('/dashboard/register', {
                         'session':'intl-test-2', 'role':'test',
                         'mode':'combat', 'realm':'intl', 'status':'运行中'
@@ -72,8 +85,10 @@ class BridgeTests(unittest.TestCase):
                     self.assertTrue(next(item for item in call('/dashboard/sessions')['sessions']
                                          if item['session']=='cn-test-1')['running'])
                     self.assertTrue(server.dashboard_state('test') is None)  # same name on both realms
+                    self.assertIsNone(server.dashboard_realm('test'))
                     self.assertTrue(call('/dashboard/remove', {'session':'intl-test-2'})['removed'])
                     self.assertTrue(server.dashboard_state('test'))
+                    self.assertEqual(server.dashboard_realm('test'), 'cn')
                     stopped = []
                     worker = threading.Thread(target=lambda: stopped.append(server.dashboard_stop('test')))
                     worker.start()
@@ -87,6 +102,9 @@ class BridgeTests(unittest.TestCase):
                                             'success':True, 'message':'已停止', 'running':False})
                     worker.join(timeout=2)
                     self.assertEqual(stopped, [True])
+                    with patch('bridge.subprocess.run', return_value=
+                               subprocess.CompletedProcess([], 0, 'ALREADY_STOPPED\n', '')):
+                        self.assertTrue(call('/dashboard/stop', {'session':'cn-test-1'})['stopped'])
                     self.assertTrue(call('/dashboard/remove', {'session':'cn-test-1'})['removed'])
                     self.assertEqual(call('/dashboard/sessions')['sessions'], [])
                     self.assertTrue(call('/dashboard/launch-intent', {

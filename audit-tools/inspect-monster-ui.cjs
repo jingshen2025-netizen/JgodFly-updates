@@ -30,6 +30,13 @@ async function main(){
     window.__meta={'60食人鱼01':{group:'60-90',alias:'食人鱼'},'山刀01':{group:'ungrouped',alias:''}};
     window.__dashboardRegistrations=[];
     window.fetch=async(url,options)=>{if(String(url).includes('/dashboard/register')){window.__dashboardRegistrations.push(JSON.parse(options.body));return {ok:true,json:async()=>({ok:true,new:${process.env.DASH_PROBE==='1'?'true':'false'}})};}if(String(url).includes('/dashboard/commands')){const commands=${process.env.DASH_COMMAND_PROBE==='1'?'!window.__commandDelivered? [{id:"qa-cmd",running:true}]:[]':'[]'};window.__commandDelivered=true;return {ok:true,json:async()=>({ok:true,commands})};}if(String(url).includes('/dashboard/ack')){window.__dashboardAcks.push(JSON.parse(options.body));return {ok:true,json:async()=>({ok:true})};}if(String(url).includes('/monster-library')){if(options?.body){const body=JSON.parse(options.body);window.__meta[body.name]={group:body.group,alias:body.alias};return {ok:true,json:async()=>({ok:true,entry:window.__meta[body.name]})};}return {ok:true,json:async()=>({ok:true,entries:window.__meta,groups:['ungrouped','1-60','60-90','90-120']})};}return {ok:true,json:async()=>({ok:true,enabled:true,roles:[],sampleSaved:false,templateMode:'white-box',visualPortAvailable:true})};};
+    const baseFetch=window.fetch;
+    window.fetch=async(url,options)=>{
+      if(!String(url).includes('/monster-templates'))return baseFetch(url,options);
+      const body=options?.body?JSON.parse(options.body):null;
+      if(body?.action==='apply')window.__templateSaved=body;
+      return {ok:true,status:200,json:async()=>({ok:true,entries:{},changed:[],errors:[]})};
+    };
     window.__monsters=[{name:'60食人鱼01',file:'60食人鱼01.png'},{name:'山刀01',file:'山刀01.png'},{name:'1·红',file:'1·红.png'}];
     window.pywebview={api:new Proxy({}, {get:(target,name)=>target[name] || (async(...args)=>{window.__calls.push({name,args});if(name==='list_monsters')return {ok:true,monsters:window.__monsters};if(name==='load_config')return {attackNormal:[encodeURIComponent('60食人鱼01')]};if(name==='get_run_state')return {running:window.__running};if(name==='run_combat')window.__running=true;if(name==='stop_combat')window.__running=false;return {ok:true};})})};
     window.close=()=>{window.__calls.push({name:'window.close',args:[]});};
@@ -39,6 +46,24 @@ async function main(){
     await new Promise(r=>setTimeout(r,800));
     document.querySelector('[data-tab=target]')?.click();
     await new Promise(r=>setTimeout(r,500));
+    if (${process.env.TEMPLATE_PROBE==='1'}) {
+      // Isolated console component preview; native host normally opens this drawer.
+      document.querySelector('#ff-drawer').style.setProperty('transform','none','important');
+      for(const node of document.querySelectorAll('body div')) {
+        if(!node.closest('#ff-panel-root') && node.textContent.trim().startsWith('注意:')) node.remove();
+      }
+      document.querySelector('.fp-libdd').open=true;
+      document.querySelector('.monster-template-button').click();
+      await new Promise(r=>setTimeout(r,100));
+      const editor=document.querySelector('.monster-template-editor');
+      editor.scrollIntoView({block:'center'});
+      editor.querySelector('select').value='prefix2';
+      editor.querySelector('input').value='皇家小丑术士';
+      editor.querySelector('button').click();
+      await new Promise(r=>setTimeout(r,100));
+      return {buttons:document.querySelectorAll('.monster-template-button').length,saved:window.__templateSaved,
+        status:editor.querySelector('[role=status]').textContent,overflow:document.documentElement.scrollWidth>innerWidth};
+    }
     if (${process.env.DASH_PROBE==='1'}) {
       await new Promise(r=>setTimeout(r,1500));
       return {registrations:window.__dashboardRegistrations,calls:window.__calls.filter(c=>c.name==='minimize_window'),collapse:!!document.querySelector('#jg-collapse-settings')};
@@ -91,7 +116,14 @@ async function main(){
     return {body:document.body.outerHTML.slice(0,30000),calls:window.__calls.slice(0,35),filtered,normalChoices,renamed,captured,err:window.__ffPopupError||''};
   })()`);
   console.log(JSON.stringify(info,null,2));
+  if(process.env.TEMPLATE_PROBE==='1') {
+    const assert=require('node:assert/strict');
+    assert.equal(info.buttons,3); assert.equal(info.saved?.mode,'prefix2');
+    assert.equal(info.saved?.text,'皇家小丑术士'); assert.equal(info.overflow,false);
+    assert.match(info.status,/已保存/);
+  }
   const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
+  fs.mkdirSync(path.resolve(__dirname,'reports','qa'),{recursive:true});
   fs.writeFileSync(path.resolve(__dirname,'reports','qa','monster-groups-preview.png'),Buffer.from(shot.data,'base64'));
   await call('Browser.close').catch(()=>{});
 }

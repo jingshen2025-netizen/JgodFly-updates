@@ -16,3 +16,15 @@
 .safety-panel .sw::after {content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 2px 5px #ada5c8;transition:transform .2s}
 .safety-panel .sw:checked {background:#1fb98a;border-color:#1fb98a}
 .safety-panel .sw:checked::after {transform:translateX(18px)}
+.safety-panel-cn .safety-viewport {height:180px;display:flex;justify-content:center;background:#1b1f25}
+.safety-panel-cn .safety-viewport::after {display:none}
+.safety-panel-cn .cn-game-preview {position:relative;height:100%;aspect-ratio:1180/760;background:linear-gradient(135deg,#557b35,#7b9951)}
+.safety-panel-cn .cn-dialog-preview {position:absolute;left:34.5%;top:22.9%;width:31%;height:54.2%;border:2px solid #bba260;border-radius:3px;background:#1d2024;box-sizing:border-box}
+.safety-panel-cn .cn-notice-preview {position:absolute;left:2%;top:6%;width:96%;height:18%;background:#050505}
+.safety-panel-cn .cn-slider-preview {position:absolute;left:7%;top:30%;width:89%;height:12%;background:linear-gradient(90deg,#17b7ab 0 21%,#f2f2f2 21% 100%)}
+.safety-panel-intl .safety-viewport {height:180px;display:flex;justify-content:center;background:#1b1f25}
+.safety-panel-intl .safety-viewport::after {display:none}
+.safety-panel-intl .intl-game-preview {position:relative;height:100%;aspect-ratio:1180/760;background:linear-gradient(135deg,#517438,#82a45d)}
+.safety-panel-intl .intl-dialog-preview {position:absolute;left:35%;top:36%;width:30%;height:28%;border:2px solid #bba260;border-radius:3px;background:#1d2024;box-sizing:border-box}
+.safety-panel-intl .intl-notice-preview {position:absolute;left:2%;top:12%;width:96%;height:35%;background:#050505}
+.safety-panel-intl .intl-challenge-preview {position:absolute;left:7%;top:53%;width:86%;height:35%;background:#f2f2f2}

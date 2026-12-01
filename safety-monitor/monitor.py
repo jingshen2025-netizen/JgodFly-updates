@@ -1,6 +1,7 @@
-"""Local visual safety monitor; only user-requested central crops are saved."""
+"""Local visual safety monitor; confirmed verification screenshots stay on disk."""
 import argparse
 import ctypes
+import hashlib
 from ctypes import wintypes
 import json
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import threading
 import time
 import winsound
+from datetime import datetime
 from pathlib import Path
 
 import psutil
@@ -15,6 +17,7 @@ from PIL import ImageStat
 
 from inspect_windows import windows, capture_viewport, user32
 from white_box import StableBox, LiveTemplate
+from health_bar import EmptyHealth, health_empty
 from bridge import start_bridge
 from auto_close import AutoCloseStore
 from update_engine import apply_plan
@@ -36,6 +39,7 @@ user32.SendMessageW.restype = wintypes.LPARAM
 WM_SETICON = 0x0080
 LR_LOADFROMFILE = 0x0010
 BRAND_ICON = ROOT / 'j-brand.ico'
+VERIFICATION_SHOTS = ROOT / 'verification-screenshots'
 _icons = None
 _branded_windows = set()
 
@@ -102,7 +106,50 @@ class RepeatingAlarm:
                 self.stop_event.set()
 
 
+class HealthTone:
+    """Short, lower-pitched empty-health notice, independent of CAPTCHA alarm."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.active = {}
+
+    @staticmethod
+    def _play(stop_event):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and not stop_event.is_set():
+            for frequency in (520, 660):
+                if stop_event.is_set():
+                    return
+                try:
+                    winsound.Beep(frequency, 170)
+                except (RuntimeError, OSError):
+                    winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+                if stop_event.wait(.18):
+                    return
+
+    def start(self, hwnd):
+        with self.lock:
+            if hwnd in self.active:
+                return
+            event = threading.Event()
+            self.active[hwnd] = event
+            threading.Thread(target=self._play, args=(event,), daemon=True,
+                             name='health-notice').start()
+
+    def stop(self, hwnd):
+        with self.lock:
+            event = self.active.pop(hwnd, None)
+            if event:
+                event.set()
+
+    def stop_all(self):
+        with self.lock:
+            for event in self.active.values():
+                event.set()
+            self.active.clear()
+
+
 _alarm_speaker = RepeatingAlarm()
+_health_tone = HealthTone()
 _bridge_server = None
 
 
@@ -144,10 +191,43 @@ def emit(kind, **fields):
         f.write(json.dumps(record, ensure_ascii=False) + '\n')
 
 
+def save_verification_screenshot(image, hwnd):
+    VERIFICATION_SHOTS.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S_%f')[:-3]
+    target = VERIFICATION_SHOTS / f'{stamp}_{hwnd}.png'
+    image.save(target, format='PNG')
+    return target
+
+
 def role_from(title):
     if '控制台' in title or '助手' in title:
         return None
     return title.split('·', 1)[0].strip()
+
+
+def realm_from_config(role, config_root=None):
+    """Recover a role's realm when its minimized console lost bridge registration."""
+    config_root = config_root or ROOT.parent / '配置' / 'web'
+    suffix = hashlib.sha256(role.encode('utf-8')).hexdigest()[:24]
+    matches = [realm for realm in ('cn', 'intl')
+               if (config_root / f'{realm}_{suffix}').is_dir()]
+    return matches[0] if len(matches) == 1 else None
+
+
+def realm_from_active_override(hwnd, role, root_pid, path=None):
+    """Use a short-lived realm hint for an already-open game after monitor restart."""
+    path = path or ROOT / 'active-realm-overrides.json'
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if data.get('rootPid') != root_pid or time.time() > data.get('expiresAt', 0):
+            return None
+        entry = data.get('windows', {}).get(str(hwnd), {})
+        digest = hashlib.sha256(role.encode('utf-8')).hexdigest()
+        if entry.get('roleHash') == digest and entry.get('realm') in ('cn', 'intl'):
+            return entry['realm']
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return None
 
 
 def valid_image(image):
@@ -167,8 +247,11 @@ def pause(role, console_hwnd):
                                 creationflags=subprocess.CREATE_NO_WINDOW)
     except (subprocess.TimeoutExpired, OSError):
         return bool(_bridge_server and _bridge_server.dashboard_stop(role))
-    if result.returncode == 0 and 'STOP_CONFIRMED' in result.stdout:
+    if result.returncode == 0 and ('STOP_CONFIRMED' in result.stdout or
+                                   'ALREADY_STOPPED' in result.stdout):
         return True
+    emit('pause-uia-failed', hwnd=console_hwnd, code=result.returncode,
+         reason=(result.stdout.strip().splitlines() or ['no-output'])[-1][:100])
     # A minimized settings window can hide WebView controls from UI Automation.
     # The still-running console handles the same stop request through localhost.
     return bool(_bridge_server and _bridge_server.dashboard_stop(role))
@@ -238,6 +321,8 @@ def main(root_pid, dry_run=False):
     if root.exe().lower() != str(ROOT.parent / 'JgodFly.Core.exe').lower():
         raise RuntimeError('Monitor root PID is not this privacy copy')
     trackers = {}
+    health_trackers = {}
+    health_close_attempts = {}
     template = LiveTemplate(ROOT / 'templates' / 'current-template.png')
     timer_store = AutoCloseStore(ROOT)
     try:
@@ -249,6 +334,8 @@ def main(root_pid, dry_run=False):
     paused = set()
     alarm = set()
     alarm_input = {}
+    pause_attempts = {}
+    close_attempts = {}
     acknowledged = set()
     clear_since = {}
     last_attempt = {}
@@ -258,8 +345,10 @@ def main(root_pid, dry_run=False):
         visual_enabled = not DISABLED.exists()
         if not visual_enabled:
             if not was_disabled:
-                trackers.clear(); paused.clear(); alarm.clear()
-                alarm_input.clear(); acknowledged.clear(); clear_since.clear()
+                trackers.clear(); health_trackers.clear(); health_close_attempts.clear()
+                _health_tone.stop_all(); paused.clear(); alarm.clear()
+                alarm_input.clear(); pause_attempts.clear(); close_attempts.clear()
+                acknowledged.clear(); clear_since.clear()
                 sound(False)
                 emit('monitor-disabled')
                 was_disabled = True
@@ -271,13 +360,15 @@ def main(root_pid, dry_run=False):
             try:
                 if template.reload():
                     trackers.clear(); paused.clear(); alarm.clear()
-                    alarm_input.clear(); acknowledged.clear(); clear_since.clear()
+                    alarm_input.clear(); pause_attempts.clear(); close_attempts.clear()
+                    acknowledged.clear(); clear_since.clear()
                     sound(False)
                     emit('template-reloaded', mode=template.mode)
             except (OSError, ValueError) as exc:
                 if trackers:
                     trackers.clear(); paused.clear(); alarm.clear(); sound(False)
-                    alarm_input.clear(); acknowledged.clear(); clear_since.clear()
+                    alarm_input.clear(); pause_attempts.clear(); close_attempts.clear()
+                    acknowledged.clear(); clear_since.clear()
                 emit('template-invalid', error=type(exc).__name__)
                 visual_enabled = False
         allowed = {root_pid} | {p.pid for p in root.children(recursive=True)}
@@ -303,6 +394,8 @@ def main(root_pid, dry_run=False):
             if hwnd in alarm and game_window_touched(hwnd, alarm_input.get(hwnd)):
                 alarm.discard(hwnd)
                 alarm_input.pop(hwnd, None)
+                pause_attempts.pop(hwnd, None)
+                close_attempts.pop(hwnd, None)
                 acknowledged.add(hwnd)
                 emit('alarm-acknowledged-by-game-input', hwnd=hwnd)
                 if not alarm:
@@ -310,28 +403,70 @@ def main(root_pid, dry_run=False):
             tracker = trackers.setdefault(hwnd, StableBox())
             image = None if game['minimized'] else capture_viewport(game)
             good = valid_image(image)
-            box = template.find(image) if good else None
+            realm = ((bridge.dashboard_realm(role) if _bridge_server else None) or
+                     realm_from_active_override(hwnd, role, root_pid) or realm_from_config(role))
+            health_tracker = health_trackers.setdefault(hwnd, EmptyHealth())
+            health_events = health_tracker.observe(health_empty(image, realm) if good else None,
+                                                   time.monotonic())
+            for health_event in health_events:
+                if health_event == 'alert':
+                    emit('health-empty-alert', hwnd=hwnd, realm=realm)
+                    if not dry_run and not alarm:
+                        _health_tone.start(hwnd)
+                elif health_event == 'recovered':
+                    _health_tone.stop(hwnd)
+                    health_close_attempts.pop(hwnd, None)
+                    emit('health-recovered', hwnd=hwnd)
+                elif health_event == 'close':
+                    emit('health-empty-five-minutes', hwnd=hwnd)
+            if int(user32.GetForegroundWindow() or 0) == hwnd:
+                _health_tone.stop(hwnd)
+            health_count, health_last = health_close_attempts.get(hwnd, (0, -1e9))
+            health_tick = time.monotonic()
+            if (health_tracker.close_due and not dry_run and health_count < 3 and
+                    health_tick - health_last >= 3 and user32.IsWindow(hwnd)):
+                requested = bool(user32.PostMessageW(hwnd, WM_CLOSE, 0, 0))
+                health_close_attempts[hwnd] = (health_count + 1, health_tick)
+                emit('health-game-close-requested' if requested else 'health-game-close-failed',
+                     hwnd=hwnd, attempt=health_count + 1)
+            box = template.find(image, realm=realm) if good else None
             events = tracker.observe(box, time.monotonic(), valid=good)
             for event in events:
                 if event == 'confirmed':
-                    emit('template-confirmed', hwnd=hwnd, mode=template.mode,
-                         confidence=box.get('white_fraction',box.get('score')))
+                    emit('template-confirmed', hwnd=hwnd, realm=realm,
+                         confidence=box.get('dialog_score',box.get('white_fraction',box.get('score'))))
                     if not dry_run and hwnd not in alarm and hwnd not in acknowledged:
-                        sound(True); alarm.add(hwnd)
-                        if pause(role, related[0]['hwnd']):
-                            paused.add(hwnd); emit('automation-paused', hwnd=hwnd)
-                        else:
-                            emit('pause-failed-no-auto-close', hwnd=hwnd)
                         alarm_input[hwnd] = last_input_tick()
+                        _health_tone.stop(hwnd)
+                        sound(True); alarm.add(hwnd)
+                        try:
+                            saved = save_verification_screenshot(image, hwnd)
+                            emit('verification-screenshot-saved', hwnd=hwnd, file=saved.name)
+                        except (OSError, ValueError) as exc:
+                            emit('verification-screenshot-failed', hwnd=hwnd,
+                                 error=type(exc).__name__)
                 elif event == 'persistent':
                     emit('white-box-persistent', hwnd=hwnd)
-                    if not dry_run and hwnd in paused and hwnd not in acknowledged and user32.IsWindow(hwnd):
-                        user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
-                        emit('game-window-close-requested', hwnd=hwnd)
-                        paused.discard(hwnd)
                 elif event == 'cleared':
                     emit('white-box-cleared', hwnd=hwnd)
                     paused.discard(hwnd)
+                    pause_attempts.pop(hwnd, None)
+                    close_attempts.pop(hwnd, None)
+            if not dry_run and box is not None and hwnd in alarm and hwnd not in acknowledged:
+                tick = time.monotonic()
+                if hwnd not in paused and tick - pause_attempts.get(hwnd, -1e9) >= 3:
+                    pause_attempts[hwnd] = tick
+                    if pause(role, related[0]['hwnd']):
+                        paused.add(hwnd)
+                        emit('automation-paused', hwnd=hwnd)
+                    else:
+                        emit('automation-pause-retry-pending', hwnd=hwnd)
+                count, last = close_attempts.get(hwnd, (0, -1e9))
+                if tracker.persistent and count < 3 and tick - last >= 3 and user32.IsWindow(hwnd):
+                    requested = bool(user32.PostMessageW(hwnd, WM_CLOSE, 0, 0))
+                    close_attempts[hwnd] = (count + 1, tick)
+                    emit('game-window-close-requested' if requested else 'game-window-close-failed',
+                         hwnd=hwnd, attempt=count + 1, pauseConfirmed=hwnd in paused)
             if box is None and hwnd in acknowledged:
                 clear_since.setdefault(hwnd, time.monotonic())
                 if time.monotonic() - clear_since[hwnd] >= 10:
@@ -342,11 +477,15 @@ def main(root_pid, dry_run=False):
             if hwnd not in active:
                 trackers.pop(hwnd, None);paused.discard(hwnd);alarm.discard(hwnd)
                 alarm_input.pop(hwnd, None);acknowledged.discard(hwnd);clear_since.pop(hwnd, None)
+                pause_attempts.pop(hwnd, None);close_attempts.pop(hwnd, None)
+                health_trackers.pop(hwnd, None);health_close_attempts.pop(hwnd, None)
+                _health_tone.stop(hwnd)
                 last_attempt.pop(hwnd,None)
         if had_alarm and not alarm:
             sound(False)
         time.sleep(1)
     sound(False)
+    _health_tone.stop_all()
     emit('monitor-stopped', root_pid=root_pid)
 
 

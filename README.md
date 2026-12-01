@@ -10,7 +10,9 @@
 4. 改 `web/` 可在运行目录替换对应静态资源并重启相关窗口。改 `safety-monitor/*.py` 后，须重新构建 `JgodFly.VisualMonitor.exe` 才会影响普通启动；运行版的 EXE 不会自动执行源码目录中的 Python。改 `JgodFlyLauncher.cs` 或原生内嵌内容，需要单独重新构建/核验对应 EXE。
 5. 测试通过后提交源码到 `main`。要让已有用户点击“更新”得到变化，还要从**已放入所有新构建文件的运行目录**生成更高版本的 `JgodFly-update.zip`，发布一个新 GitHub Release。单纯 `git push` 不会触发软件内更新。
 
-当前 `v2.0.5.2` Release 的 GitHub 自动生成 `Source code (zip)` 对应最初的仓库标签，**不包含这里后来提交的开发资料**；继续开发请克隆 `main`。
+`v2.0.5.3` 汇总了国内服/国际服验证监测、报警截图、空血保护、多角色总控操作修复，以及怪物模板自动裁边和区别字设置。完整的 AI 更新步骤及校验值见 [`docs/AI更新指南_2.0.5.3.txt`](docs/AI更新指南_2.0.5.3.txt)。已有安装优先使用首页右上角“更新”。
+
+旧 `v2.0.5.2` 标签的 `Source code (zip)` 不包含后来提交的开发资料。继续开发请克隆 `main`，或使用新版本标签的源码；首次安装仍需 Release 中的 EXE 安装包。
 
 ## 目录
 
@@ -35,4 +37,4 @@ python -m pip install -r requirements-dev.txt
 python -m unittest discover -s safety-monitor -p 'test_*.py'
 ```
 
-发布流程见 [`updater/README.md`](updater/README.md)。`audit-tools/build-update-release.py` 生成程序更新快照，`audit-tools/build-first-install.py` 在快照上补首次安装基线。生成前应确认运行目录里已放入刚构建的新 EXE 与网页资源，并对产物检查路径、SHA-256、隐私排除项和版本号。原有本地数据不会通过更新包同步。
+发布流程见 [`updater/README.md`](updater/README.md)。`audit-tools/build-update-release.py --runtime-root <运行目录> --version <版本号>` 从独立运行目录生成程序更新快照，`audit-tools/build-first-install.py` 在快照上补首次安装基线。生成前应确认运行目录里已放入刚构建的新 EXE 与网页资源，并对产物检查路径、SHA-256、隐私排除项和版本号。原有本地数据不会通过更新包同步。

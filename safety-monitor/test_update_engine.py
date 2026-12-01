@@ -42,7 +42,8 @@ class UpdateTests(unittest.TestCase):
                                '配置/roles.ini': b'role',
                                '怪物库/custom.png': b'image',
                                'safety-monitor/templates/current-template.png': b'user picture',
-                               'safety-monitor/auto-close-settings.json': b'timer'}.items():
+                               'safety-monitor/auto-close-settings.json': b'timer',
+                               'safety-monitor/verification-screenshots/example.png': b'capture'}.items():
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
@@ -59,12 +60,14 @@ class UpdateTests(unittest.TestCase):
                                    '怪物库/custom.png': b'image',
                                    'web/safety-bridge-config.js': b'local token',
                                    'safety-monitor/templates/current-template.png': b'user picture',
-                                   'safety-monitor/auto-close-settings.json': b'timer'}.items():
+                                   'safety-monitor/auto-close-settings.json': b'timer',
+                                   'safety-monitor/verification-screenshots/example.png': b'capture'}.items():
                 self.assertEqual((root / name).read_bytes(), expected)
 
     def test_rejects_protected_paths_and_bad_hash_before_install(self):
         for path in ('../outside.exe', 'profiles/cookie', '配置/roles.ini',
                      'safety-monitor/templates/current-template.png',
+                     'safety-monitor/verification-screenshots/example.png',
                      'README_LOCAL.md'):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 read_manifest({'schema': 1, 'version': '2.0.5.2',

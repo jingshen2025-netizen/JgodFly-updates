@@ -23,6 +23,12 @@ class LiveTemplate:
         self.template = None
 
     def reload(self):
+        if not self.path.exists():
+            changed = self.mode != 'missing' or self.template is not None
+            self.mode = 'missing'
+            self.template = None
+            self.modified = None
+            return changed
         modified = self.path.stat().st_mtime_ns
         if modified == self.modified:
             return False
@@ -37,7 +43,16 @@ class LiveTemplate:
         self.modified = modified
         return True
 
-    def find(self, image):
+    def find(self, image, realm='intl'):
+        if realm == 'cn':
+            found = cn_dialog_candidates(image)
+            return found[0] if found else None
+        if realm == 'intl':
+            found = intl_dialog_candidates(image)
+            if found:
+                return found[0]
+        if self.mode == 'missing':
+            return None
         if self.mode == 'dialog':
             found = dialog_candidates(image)
             return found[0] if found else None
@@ -150,6 +165,90 @@ def dialog_candidates(image):
     return sorted(confirmed, key=lambda box: box['dialog_score'], reverse=True)
 
 
+def cn_dialog_candidates(image):
+    """Find the CN anti-cheat dialog using its dark notice and white slider.
+
+    Coordinates are fractions of the game client. The lower green text is
+    deliberately outside every region inspected here.
+    """
+    frame = np.asarray(image.convert('RGB'))
+    height, width = frame.shape[:2]
+    if width < 400 or height < 250:
+        return []
+    high = frame.max(axis=2)
+    low = frame.min(axis=2)
+    dark = (high <= 90) & (high - low <= 50)
+    white = (low >= 215) & (high - low <= 45)
+
+    def coverage(mask, box, relative):
+        x, y, w, h = box
+        left, top, right, bottom = relative
+        x1, y1 = round(x + w * left), round(y + h * top)
+        x2, y2 = round(x + w * right), round(y + h * bottom)
+        if x1 < 0 or y1 < 0 or x2 > width or y2 > height or x2 <= x1 or y2 <= y1:
+            return 0.0
+        return float(mask[y1:y2, x1:x2].mean())
+
+    matches = []
+    for scale in (.85, 1.0, 1.15):
+        w, h = round(width * .310 * scale), round(height * .542 * scale)
+        for dx in (-.025, 0, .025):
+            for dy in (-.025, 0, .025):
+                x = round(width * (.5 + dx) - w / 2)
+                y = round(height * (.5 + dy) - h / 2)
+                box = (x, y, w, h)
+                notice = coverage(dark, box, (.04, .08, .96, .23))
+                slider = coverage(white, box, (.28, .31, .96, .40))
+                body = coverage(dark, box, (.08, .48, .92, .64))
+                if notice < .70 or slider < .72 or body < .75:
+                    continue
+                matches.append({'x': x, 'y': y, 'width': w, 'height': h,
+                                'dialog_score': round((notice + slider + body) / 3, 3)})
+    return sorted(matches, key=lambda box: box['dialog_score'], reverse=True)
+
+
+def intl_dialog_candidates(image):
+    """Find the smaller international dialog above its white challenge area.
+
+    All positions are relative to the game client; text below the dialog is
+    excluded. This detector is only called for international sessions.
+    """
+    frame = np.asarray(image.convert('RGB'))
+    height, width = frame.shape[:2]
+    if width < 400 or height < 250:
+        return []
+    high = frame.max(axis=2)
+    low = frame.min(axis=2)
+    dark = (high <= 90) & (high - low <= 50)
+    white = (low >= 215) & (high - low <= 45)
+
+    def coverage(mask, box, relative):
+        x, y, w, h = box
+        left, top, right, bottom = relative
+        x1, y1 = round(x + w * left), round(y + h * top)
+        x2, y2 = round(x + w * right), round(y + h * bottom)
+        if x1 < 0 or y1 < 0 or x2 > width or y2 > height or x2 <= x1 or y2 <= y1:
+            return 0.0
+        return float(mask[y1:y2, x1:x2].mean())
+
+    matches = []
+    for scale in (.85, 1.0, 1.15):
+        w, h = round(width * .300 * scale), round(height * .280 * scale)
+        for dx in (-.025, 0, .025):
+            for dy in (-.025, 0, .025):
+                x = round(width * (.5 + dx) - w / 2)
+                y = round(height * (.5 + dy) - h / 2)
+                box = (x, y, w, h)
+                notice = coverage(dark, box, (.04, .14, .96, .44))
+                challenge = coverage(white, box, (.08, .55, .92, .87))
+                separator = coverage(dark, box, (.08, .47, .92, .52))
+                if notice < .70 or challenge < .70 or separator < .70:
+                    continue
+                matches.append({'x': x, 'y': y, 'width': w, 'height': h,
+                                'dialog_score': round((notice + challenge + separator) / 3, 3)})
+    return sorted(matches, key=lambda box: box['dialog_score'], reverse=True)
+
+
 class StableBox:
     def __init__(self, confirmations=3, persistent_seconds=30, gap_seconds=3):
         self.confirmations=confirmations
@@ -160,6 +259,7 @@ class StableBox:
     def reset(self):
         self.count=0
         self.first=None
+        self.confirmed_at=None
         self.last=None
         self.box=None
         self.confirmed=False
@@ -187,8 +287,9 @@ class StableBox:
         self.count+=1
         if self.count>=self.confirmations and not self.confirmed:
             self.confirmed=True
+            self.confirmed_at=now
             events.append('confirmed')
-        if self.confirmed and not self.persistent and now-self.first>=self.persistent_seconds:
+        if self.confirmed and not self.persistent and now-self.confirmed_at>=self.persistent_seconds:
             self.persistent=True
             events.append('persistent')
         return events

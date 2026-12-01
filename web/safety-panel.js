@@ -18,6 +18,12 @@
     return String(window.__FF_ROLE__ || '').trim();
   }
 
+  function isCnRealm() {
+    const session = String(window.__FF_SESSION__ || '');
+    return String(window.__FF_REALM__ || new URLSearchParams(location.search).get('realm') ||
+      (session.startsWith('intl_') ? 'intl' : 'cn')) === 'cn';
+  }
+
   function timerRole() {
     return String(document.querySelector('#ff-role')?.textContent || window.__FF_ROLE__ || '').trim();
   }
@@ -200,6 +206,20 @@
     saveButton = panel.querySelector('[data-action="save"]');
     applyButton = panel.querySelector('[data-action="apply"]');
     status = panel.querySelector('.safety-status');
+    if (isCnRealm()) {
+      panel.classList.add('safety-panel-cn');
+      panel.querySelector('.safety-viewport').innerHTML =
+        '<div class="cn-game-preview"><div class="cn-dialog-preview"><div class="cn-notice-preview"></div><div class="cn-slider-preview"></div></div></div>';
+      panel.querySelector('.hint').textContent =
+        '国服按游戏视口比例识别中央深色说明框和白色滑块条；下方绿色文字不参与判断。连续命中后报警并暂停。';
+      applyButton.hidden = true;
+    } else {
+      panel.classList.add('safety-panel-intl');
+      panel.querySelector('.safety-viewport').innerHTML =
+        '<div class="intl-game-preview"><div class="intl-dialog-preview"><div class="intl-notice-preview"></div><div class="intl-challenge-preview"></div></div></div>';
+      panel.querySelector('.hint').textContent =
+        '国际服按游戏视口比例识别中央黑色说明框和下方白色验证区；弹窗外的活动文字不参与判断。连续命中后报警并暂停。';
+    }
     toggle.addEventListener('change', async () => {
       if (busy) return;
       busy = true;
@@ -217,7 +237,9 @@
       saveButton.disabled = true;
       try {
         const result = await request('/capture', {role: roleSelect.value});
-        message(`已在本机保存 ${result.width}×${result.height} 中央截图；全部角色可沿用。当前识别模板尚未改变。`);
+        message(isCnRealm()
+          ? `已在本机保存 ${result.width}×${result.height} 中央截图；国服仍使用内置弹窗结构识别。`
+          : `已在本机保存 ${result.width}×${result.height} 中央截图；全部角色可沿用。当前识别模板尚未改变。`);
         applyButton.disabled = false;
         applyPendingUntil = 0;
         applyButton.textContent = '设为共用模板';
@@ -284,7 +306,7 @@
       saveButton.disabled = !roles.length;
       applyButton.disabled = !bridgeState.sampleSaved;
       if (!status.textContent || status.textContent.includes('正在连接') || status.textContent.includes('未连接')) {
-        message(`本地监测器已连接；${bridgeState.enabled ? '监测开启' : '监测关闭'}；识别方式：${bridgeState.templateMode === 'pattern' ? '截图图案' : bridgeState.templateMode === 'dialog' ? '反作弊弹窗结构' : '白框'}`);
+        message(`本地监测器已连接；${bridgeState.enabled ? '监测开启' : '监测关闭'}；识别方式：${isCnRealm() ? '国服弹窗结构' : '国际服弹窗结构'}`);
       }
     } catch (error) {
       window.__flyffSafetyBridge = null;

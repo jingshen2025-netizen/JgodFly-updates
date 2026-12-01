@@ -1,0 +1,95 @@
+JgodFly 另一台电脑更新｜AI 执行指南
+目标版本：2.0.5.3
+发布日期：2026-12-02
+
+给 AI 的任务
+请将当前 Windows 电脑上的 JgodFly 更新到下述公开版本，保留该电脑自己的登录状态、
+角色配置、怪物库和个人识别模板。用户已要求完成更新，不要仅提供操作建议。
+不要上传任何本机账号、密码、Cookie、浏览器资料、配置、怪物截图或日志。
+
+发布位置与校验值
+仓库：https://github.com/jingshen2025-netizen/JgodFly-updates
+Release：https://github.com/jingshen2025-netizen/JgodFly-updates/releases/tag/v2.0.5.3
+
+已有安装的程序更新包：
+https://github.com/jingshen2025-netizen/JgodFly-updates/releases/download/v2.0.5.3/JgodFly-update.zip
+SHA-256：4720a437bf73c24ae66f1a56bbf34028e601a953ae6a31c44caf9e6bc9b405c9
+
+全新电脑或旁路安装使用：
+https://github.com/jingshen2025-netizen/JgodFly-updates/releases/download/v2.0.5.3/JgodFly-first-install.zip
+SHA-256：7f692689b90bee3530bee314e7c2708063c2d85eab985e4e08b7ad752017c025
+
+不要用 GitHub 的 Source code (zip) 安装；源码包不含完整原生核心与已构建的监测器。
+也不要把 JgodFly-update.zip 直接覆盖解压到旧程序目录来代替更新器。
+
+首选：使用程序里的“更新”按钮
+1. 通过桌面 JgodFly 快捷方式目标，或实际程序进程路径确定安装目录；不要固定认为是 D:\Game\FF。
+   检查其中有 JgodFly.exe、JgodFly.Core.exe、safety-monitor\JgodFly.VisualMonitor.exe。
+   阅读 updater\installed-manifest.json 的 version；2.0.5.2 应可升级到 2.0.5.3。
+   若版本已高于 2.0.5.3，不要降级；若已是 2.0.5.3，核验文件后即可报告。
+2. 确认 updater\source.json 的 repository 是 jingshen2025-netizen/JgodFly-updates。
+3. 更新前保留旧程序与本机数据备份。若游戏角色仍在运行，先停止动作并正常退出游戏和角色窗口。
+   不要直接强杀其他 Chrome、其他游戏或不属于该安装目录的进程。
+4. 从 JgodFly.exe 启动，在首页右上角点击“更新”。它查询 GitHub Releases 的 latest，
+   应显示 2.0.5.3 可用；确认版本后执行界面提供的下载和安装动作。
+   下载器核验 GitHub 的 sha256 digest、ZIP 内版本和每一个程序文件的哈希，安装器有回退流程。
+   安装时需要退出并重新启动助手，不要同时打开第二个相同安装目录的实例。
+5. 更新后检查 updater\installed-manifest.json 的 version 为 2.0.5.3，
+   对清单中每个程序文件计算 SHA-256，与清单一致；再从 JgodFly.exe 启动确认首页正常。
+6. 确认原角色、怪物库等本机数据保留；无需为了检查更新而输入账号密码或验证码。
+   对验证弹窗和空血保护只做可控测试，不要为了验收故意让真实角色死亡或触发游戏验证。
+
+如果“更新”提示失败
+先记录错误原文，检查 GitHub 是否能访问、是否有代理/证书/下载超时问题。
+若提示本地文件冲突：手工改过的目录可能存在旧清单未登记的新增程序文件。
+这类情况不要删除冲突文件或伪造版本号绕过校验；使用下面的旁路安装。
+若提示版本基线缺失、文件损坏，或者更新入口缺失，也使用旁路安装。
+
+保留数据的旁路安装（旧目录不覆盖）
+1. 下载并校验上述 JgodFly-first-install.zip。选择尚不存在的新目录，例如 D:\Game\JgodFly-2.0.5.3。
+   实际路径按磁盘情况调整，确保旧目录与新目录不同，且两者不是相互包含的目录。
+2. 在退出属于旧安装的助手与游戏后，完整备份旧安装目录。
+3. 把首次安装包完整解压到新目录。该 ZIP 的程序文件在根层，不额外套目录。
+4. 从该电脑的旧安装目录复制以下本机数据到新目录；缺少某项就跳过：
+   profiles、配置、怪物库、logs、safety-monitor\templates、
+   safety-monitor\verification-screenshots、safety-monitor\auto-close-settings.json。
+   若原来有 safety-monitor\disabled.flag，也复制以保留停用监测的选择。
+   这些目录可能包含账号或登录资料，只做本机迁移，不上传。
+5. 不要把旧的 updater\installed-manifest.json、updater\status.json、
+   根目录 update-manifest.json、web\safety-bridge-config.js、
+   safety-monitor\active-realm-overrides.json 或旧 EXE/网页程序覆盖到新目录。
+   新版基线由安装包提供；令牌和窗口配对在本次启动时重新建立。
+6. 检查新版 updater\installed-manifest.json 为 2.0.5.3，再从新目录 JgodFly.exe 启动。
+   成功后将原桌面快捷方式目标和工作目录改为新目录，保留旧安装备份供回退。
+   如果之前有使用包含 WebView2 离线组件的便携包，新版可继续使用已安装的系统 WebView2。
+   全新电脑缺 WebView2 时，使用微软官方运行时安装程序补装；不要下载来路不明的 DLL。
+
+下载与核验示例（PowerShell，安装前仅下载到临时目录）
+$downloadPath = Join-Path $env:TEMP 'JgodFly-first-install-v2.0.5.3.zip'
+$downloadUrl = 'https://github.com/jingshen2025-netizen/JgodFly-updates/releases/download/v2.0.5.3/JgodFly-first-install.zip'
+Invoke-WebRequest -Uri $downloadUrl -OutFile $downloadPath
+$expectedHash = '7f692689b90bee3530bee314e7c2708063c2d85eab985e4e08b7ad752017c025'
+$actualHash = (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actualHash -ne $expectedHash) { throw '安装包哈希不一致；停止，不要运行或解压安装。' }
+
+本版实际包含的功能
+- 国内服与国际服分别识别验证弹窗；国服滑条与国际服白色人机验证区域分开处理。
+- 验证弹窗经连续帧确认后报警并尝试暂停；未处理持续 30 秒请求关闭对应游戏窗口。
+- 验证首次报警保存完整游戏视口到 safety-monitor\verification-screenshots，文件名含日期和时间。
+- 在对应游戏窗口操作后会取消本轮验证声音和自动关闭，供用户手动处理验证。
+- 空血连续确认后播放约 8 秒、区别于验证警报的声音；选中游戏窗口可消音。
+  空血持续超过 5 分钟时请求关闭对应游戏窗口；血条恢复或画面无法有效判断时重置计时。
+- 多角色总控停止按钮增加本地监测器直达路径；“设置”增加恢复并置前对应控制台的路径。
+- 怪物库新增“识别”设置：自动裁名称边距、使用前两个区别字、保留原图备份、恢复原图。
+  前两字模式仅建议用于屏蔽 BOSS，并填写完整中文名称；设置绑定截图保存名称，改名新存需重设。
+  普通怪攻击模板仍建议使用完整名字；红名配对模板同步处理。
+
+范围与限制
+这是 JgodFly 程序功能更新，不迁移其他电脑的账号，也不包含桌面“账号登录”或变色龙加速器。
+没有原生选怪核心完整源码；完整 OCR、攻击前审批和“仅检测红名 BOSS”的提速尚未实现。
+截图比例、窗口状态、操作系统权限和游戏变化仍可能影响识别或窗口控制，不能保证全部场景零误判。
+已测试旧版更新器的升级兼容及本地数据保留；并非另一台电脑上的真实游戏端到端验证。
+
+给用户的完成报告
+报告更新后的路径与版本、安装包哈希结果、程序文件完整性结果、程序能否打开、
+更新按钮检查结果及本机数据是否保留。任何未验证的真实游戏行为请明确列出。

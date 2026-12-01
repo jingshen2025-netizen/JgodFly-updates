@@ -1,6 +1,13 @@
 (() => {
   'use strict';
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  function limit(promise, ms, message = '操作超时') {
+    let timer;
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); })
+    ]).finally(() => clearTimeout(timer));
+  }
   const labels = {cn: '国内服', intl: '国际服', support: '辅助模式', combat: '战斗模式', craft: '锻造模式'};
   const state = {sessions: [], running: new Map(), busy: new Set(), open: false, autoOpened: false};
   let bridgeConfig;
@@ -24,15 +31,22 @@
   }
 
   async function request(path, body) {
-    const local = await bridge();
-    const response = await fetch(`http://127.0.0.1:${local.port}${path}`, {
-      method: body === undefined ? 'GET' : 'POST', cache: 'no-store',
-      headers: {'Content-Type': 'application/json', 'X-Flyff-Safety-Token': local.token},
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-    const result = await response.json();
-    if (!response.ok || !result.ok) throw new Error(result.error || '本地总控请求失败');
-    return result;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const local = await limit(bridge(), 2500, '本地总控连接超时');
+      const response = await limit(fetch(`http://127.0.0.1:${local.port}${path}`, {
+        method: body === undefined ? 'GET' : 'POST', cache: 'no-store',
+        headers: {'Content-Type': 'application/json', 'X-Flyff-Safety-Token': local.token},
+        body: body === undefined ? undefined : JSON.stringify(body)
+      }), path === '/dashboard/stop' ? 12000 : 3000, '本地总控请求超时');
+      if (response.status === 403 && attempt === 0) {
+        bridgeConfig = null;
+        window.__flyffSafetyBridge = null;
+        continue;
+      }
+      const result = await limit(response.json(), 2000, '本地总控响应超时');
+      if (!response.ok || !result.ok) throw new Error(result.error || '本地总控请求失败');
+      return result;
+    }
   }
 
   function native() { return window.pywebview?.api; }
@@ -145,7 +159,7 @@
         const previous = state.running.get(entry.session) || {};
         let actual;
         try {
-          actual = await native()?.get_run_state?.(entry.session);
+          actual = await limit(native()?.get_run_state?.(entry.session), 2000);
           if (actual?.ok === false || typeof actual?.running !== 'boolean') actual = null;
         } catch { actual = null; }
         if (actual) {
@@ -176,24 +190,33 @@
     const api = native();
     if (!api?.get_run_state || !api?.run_combat || !api?.stop_combat) return false;
     try {
-      const initial = await api.get_run_state(session);
+      const initial = await limit(api.get_run_state(session), 2500);
       if (initial?.ok === false || typeof initial?.running !== 'boolean') return false;
       if (initial.running === desired) return true;
       let result;
       if (desired) {
-        const loaded = await api.load_config(session);
+        const loaded = await limit(api.load_config(session), 2500);
         const config = loaded?.config || loaded;
         if (!config || typeof config !== 'object' || config.ok === false) return false;
-        result = await api.run_combat(config, session);
-      } else result = await api.stop_combat(session);
+        result = await limit(api.run_combat(config, session), 7000);
+      } else result = await limit(api.stop_combat(session), 7000);
       if (result?.ok === false) return false;
       for (let attempt = 0; attempt < 8; attempt++) {
         await sleep(250);
-        const current = await api.get_run_state(session);
+        const current = await limit(api.get_run_state(session), 2000);
         if (current?.ok !== false && current?.running === desired) return true;
       }
     } catch (error) { console.warn('[dashboard] native control fallback', error); }
     return false;
+  }
+
+  async function stopViaMonitor(session) {
+    try {
+      return Boolean((await request('/dashboard/stop', {session})).stopped);
+    } catch (error) {
+      console.warn('[dashboard] monitor stop unavailable', error);
+      return false;
+    }
   }
 
   async function act(entry, action) {
@@ -204,12 +227,20 @@
     render();
     try {
       if (action === 'settings') {
-        const result = await api.open_console(session);
-        if (result?.ok === false) throw new Error(result.message || '打开设置失败');
+        let focused = false;
+        try { focused = Boolean((await request('/dashboard/focus-console', {session})).focused); }
+        catch (error) { console.warn('[dashboard] focus console fallback', error); }
+        if (!focused) {
+          const result = await limit(api.open_console(session), 5000, '打开设置超时');
+          if (result?.ok === false) throw new Error(result.message || '打开设置失败');
+          await request('/dashboard/focus-console', {session}).catch(() => {});
+        }
       } else {
         const currentlyRunning = Boolean(state.running.get(session)?.running);
         const desired = !currentlyRunning;
-        if (await directSetRunning(session, desired)) {
+        const applied = desired ? await directSetRunning(session, desired)
+          : (await stopViaMonitor(session) || await directSetRunning(session, desired));
+        if (applied) {
           state.running.set(session, {...state.running.get(session), running:desired,
             transientMessage:desired ? '正在运行' : '已停止运行'});
           request('/dashboard/register', {

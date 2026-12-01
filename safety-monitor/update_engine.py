@@ -29,6 +29,7 @@ PROTECTED_EXACT = {
     'safety-monitor/auto-close-settings.json',
     'safety-monitor/monitor-events.jsonl',
     'safety-monitor/disabled.flag',
+    'safety-monitor/active-realm-overrides.json',
     'updater/status.json',
     'updater/installed-manifest.json',
 }
@@ -49,6 +50,7 @@ def program_path(name):
         raise ValueError('invalid program path')
     if (path.parts[0] in PROTECTED_TOP or name in PROTECTED_EXACT or
             path.parts[:2] in {('safety-monitor', 'templates'),
+                               ('safety-monitor', 'verification-screenshots'),
                                ('updater', 'build')} or
             (len(path.parts) == 1 and name.endswith('.jsonl'))):
         raise ValueError('local data is not a program file')
